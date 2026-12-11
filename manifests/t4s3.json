@@ -1,0 +1,16 @@
+{
+  "name": "Uniden display, LilyGO T4-S3 (1.1 Preview)",
+  "version": "1.1-preview",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "../firmware/t4s3-full-0x0.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "Uniden display, CYD demo (1.01)",
+  "version": "1.01",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        {
+          "path": "../firmware/cyd_demo-full-0x0.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}
