@@ -76,14 +76,37 @@ The status line shows `+PHONE` while a phone is connected.
 - For the CYD to win reliably, the phone should not know the real detector: in HighwayRadar tap Forget device, and remove it
   from iOS Settings > Bluetooth if it is listed there. Then connect to the CYD's copy once.
 - Unverified: whether a given phone app accepts the copy.
+- **Pairing mode.** Phones must pair (bond) with the display, and can only do so while it is in pairing mode: 3 minutes
+  at power-up when no phone is paired, 2 minutes from menu > Pair phone or USB `!pair [seconds]` (`!pair 0` ends it).
+  Every relay characteristic and CCCD needs an encrypted link; Pairing Requests outside pairing mode are refused in
+  `src/relay_gate.c`; only encrypted, bonded links get notifications, reads and writes, and other links are dropped.
+  Up to 4 phone bonds; detector bonds are never evicted. `!forgetphones` (menu > Forget phones) removes phone bonds,
+  `!bonds` lists bonds and links. R/Tach reconnects by itself only to devices the phone has bonded with, so bonding is
+  also what makes the automatic reconnect work. Details: [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
 
 ## LilyGO T4-S3 build (2.41" AMOLED)
-Environments `t4s3` (real) and `t4s3_demo` (fake alerts). Same firmware as the CYD, with its own display/touch layer
-(`src/t4s3_gfx.h`): the 320x240 picture is drawn off-screen and scaled 1.875x (bilinear) to the 600x450 panel; touch comes
-from the CST226SE (no calibration needed). Uses the LilyGO AMOLED library vendored in `lib_t4s3/`.
-ESP32-S3 images are flashed at 0x0 like the CYD ones (the tool picks the right one with the Board switch).
-Status: compiles and the scaler is unit-tested (`g++ -std=c++11 -Wall -Wextra -I src test/scale_test.cpp`), but it has not been
-run on a real T4-S3. If the picture is upside-down on the panel, use Screen Layout > Flip.
+Environments `t4s3` (real) and `t4s3_demo` (fake alerts). Same BLE / relay / parser core as the CYD; the T4-S3 has its own
+native LVGL 8.4 UI drawn at the panel's resolution (600x450 landscape or 450x600 portrait), no scaling:
+
+- `src/t4s3_lvgl.*`: panel, touch and flush glue, adapted from kennygarreau/v1g2-t4s3 `LV_Helper` (MIT). All four rotations
+  (the LilyGO library's `setRotation` also turns the touch controller), HUD mirror done in the flush callback.
+- `src/t4s3_ui.h`: separate LVGL screens (idle, alert, menu, orientation, colours, diagnostics). A screen switch builds the
+  new screen and deletes the old one. Buttons act on a tap only: a press that moved more than 30 px (a swipe) is ignored.
+- `src/uniden_settings.h`: the detector's own display settings from Settings1 (frame colour, arrow / band colours, idle
+  display Scan / Mode / Time, Scan Icon heart, left box, mph / km/h, Laser Gun ID, mute-memory bands, GPS). The last read
+  is kept in flash so the screen matches the detector from power-up. Colours can be set manually instead (menu > Colours).
+- Alerts: band, frequency, arrow, 8-segment bar, up to 4 alerts as rows, held 1.5 s after they end. MUTE / UNMUTE and
+  LOCK OUT / UNLOCK (LOCK OUT only where the detector can lock out: X/K, Ka and MRCD only with Mute Memory = X,K,Ka, needs
+  GPS). The buttons only log the command unless built with `-DUI_DETECTOR_WRITES=1`. Locked-out alerts are grey.
+- Fonts: Montserrat (LVGL built-ins plus Montserrat Bold 32 / 56 / 100 generated with lv_font_conv, OFL, `src/fonts/`).
+
+USB commands added on the T4-S3: `!shot` + `!shotrows a b` (screenshot; `python tools/shot.py out.png [--ui menu]` makes a
+PNG, re-requesting rows the USB serial dropped), `!touchlog 1` (prints every touch: raw and LVGL coordinates, TAP / swipe
+ignored), `!ui main|menu|orient|colors|diag|forget`, `!set orient 0..3` (landscape, landscape flipped, portrait, portrait
+flipped), `!set hud 0|1`, `!set colsrc 0|1`, `!set frame 0..7`, `!set bpct 5..100`, `!set shot 0|1` (screenshot mode, not saved:
+the demo build shows the detector model and a connected phone instead of the DEMO text, and a steady 62 mph), and in the
+demo build `!demo <s>` (hold the demo at second s; -1 runs it) and `!alert <raw packet>`. `!set layout N` keeps its CYD meaning (0 normal, 1 flip, 2 HUD, 3 HUD flip).
+ESP32-S3 images are flashed at 0x0 like the CYD ones. Uploads use 115200 (faster speeds failed on this board's USB).
 
 ## PC tool (R8-CYD-Tool.html)
 Open `R8-CYD-Tool.html` in Chrome or Edge (no install). Connect to the COM port, flash the real or demo firmware (both are embedded; the flashing library downloads on first use), change every setting, and read/save the diagnostics log. Rebuild it with `python3 tools/make_tool.py real.bin demo.bin R8-CYD-Tool.html`. USB commands: `!ver !get !list !set bright|info|layout|link N !set acol I V !reboot !clearlog`.
@@ -167,5 +190,44 @@ Not verified on hardware (the source repo's author only has a non-W R8, and acti
 - The side-arrow meaning for direction `S`, and how the detector's own display draws it.
 - Whether the R8W accepts a second BLE connection while the Uniden phone app is connected. Likely one at a time.
 - Whether the R8W requires pairing before it allows notifications.
+
+## What we've learned on hardware (R8W, R4W)
+
+Observed with this firmware on an R8W and an R4W, by watching the Bluetooth traffic and changing settings on the detector.
+Items marked *(other docs)* come from the projects linked above and haven't been confirmed here yet.
+
+**Connecting**
+- A detector only pairs while it's in **BT pairing mode**. Otherwise pairing fails with SMP error 0x509 ("repeated
+  attempts"). Once paired, it reconnects without pairing mode.
+- A detector serves one phone-side connection at a time. Connect the phone to the display, never straight to the detector.
+- The advertised name is `<model>@xx`, e.g. `R8W@xx` (two hex digits that differ per unit). The Device Information Model
+  Number is a module ID; the model is the first field of the firmware revision (`R8W/...`).
+- The R4W uses the same services and payloads as the R8W.
+
+**Relaying to R/Tach**
+- R/Tach only lists names whose part before `@` is a model it knows, so the display advertises `<model>@Display`.
+- R/Tach subscribes to notifications faster than Android can queue them and some are dropped, so the display sends
+  telemetry and alerts to a paired phone whether or not it subscribed.
+- R/Tach crashed when relayed a settings notification shorter than the full table. The display never passes on a short
+  settings value; it re-reads the full table instead.
+- R/Tach only reconnects automatically to a device the phone has paired with, under the same name it used last.
+
+**Settings**
+- Writing a setting works: `BTreqSETC:<index>=<value>` on the command characteristic, answered with `RDrespACK`.
+  Confirmed with byte 53 of Settings1, the display color (0 blue, 1 amber, 5 red).
+- Settings offsets the display reads are listed in `src/uniden_settings.h`. Byte 53 is confirmed by changing the setting
+  and comparing Settings1 before and after; the others are being confirmed the same way.
+- Other replies seen: `RDrptDURL:<firmware url>` (answer to `BTreqGWURL:`), `RDrptWIAP:<Wi-Fi name>` (answer to
+  `BTreqGWAP:`).
+
+**Alerts and telemetry**
+- A real laser alert (R8W laser test): `1,01,LASER,8,0,1,0,1&0&0&0`. The direction field is `0` (no arrow), the alert ID
+  is `01`, and field 5 is the laser gun ID.
+- The raw signal value goes well above 41: a strong Ka alert read 133 to 159 at 8 of 8 strength.
+- Telemetry with no GPS fix: `11.9&0&0,0,0,D&0&4&C&N`. GPS status `D` means no fix, so the display shows `---` instead of 0.
+- Mute field: 1 not muted, 2 muted, 3 mute memory (locked out), 4 auto mute memory. 5 and 6 *(other docs)*.
+- Lock out and unlock *(other docs, not yet sent to a detector by us)*: `BTreqMMEM:1,<f>` / `BTreqMMEM:0,<f>`, where
+  `<f>` is the frequency without the dot and last digit (24.1500 -> 24150), plus 5000 for MRCD. Lockouts are stored in
+  the detector, so the display, the detector and R/Tach always agree.
 
 This is a convenience display; the detector itself is the safety device.

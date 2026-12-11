@@ -13,6 +13,7 @@
 #pragma once
 
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -94,6 +95,7 @@ struct Telemetry {
   bool camActive = false;   std::string camKind;  int camDistFt = -1;  int camLimit = -1;
   bool hasHeading = false;  std::string heading;                 // N, NE, ... NW
   bool hasSpeed = false;    int speed = 0;                       // unit unverified; upstream reads as mph
+  bool hasAltitude = false; int altitude = 0;                    // feet (only with a GPS fix)
   bool gpsLocked = false;
 };
 
@@ -118,10 +120,14 @@ inline bool parseTelemetry(const std::string& raw, Telemetry& t) {
 
   std::vector<std::string> g = split(f[2], ',');
   if (g.size() == 4) {
-    if (isCompass(g[0])) { t.hasHeading = true; t.heading = g[0]; }
-    int sp;
-    if (toInt(g[1], sp) && sp >= 0 && sp < 300) { t.hasSpeed = true; t.speed = sp; }
+    // Without a fix (status not "C") the R8W sends 0,0,0 placeholders, e.g. "0,0,0,D". Show "---" like the
+    // detector does, not a fake 0 mph.
     t.gpsLocked = (g[3] == "C");
+    if (t.gpsLocked && isCompass(g[0])) { t.hasHeading = true; t.heading = g[0]; }
+    int sp;
+    if (t.gpsLocked && toInt(g[1], sp) && sp >= 0 && sp < 300) { t.hasSpeed = true; t.speed = sp; }
+    int al;
+    if (t.gpsLocked && toInt(g[2], al) && al > -2000 && al < 30000) { t.hasAltitude = true; t.altitude = al; }
   }
   return true;
 }
@@ -132,9 +138,13 @@ struct Alert {
   int strength = 0;          // 1..8
   bool hasFreq = false;  float freqGhz = 0;
   int laserId = -1;
+  std::string freqStr;       // field 5 as sent ("24.1500"), used for the lock-out command
   char dir = 'F';            // F / S / R, or N = none (models without direction, e.g. R4)
   bool muted = false;
   int muteVal = -1;          // raw mute field from the detector (muted = 2..6), -1 if absent
+  int alertId = 0;           // field 1 (hex). Laser with jammers: 02 = jamming, 01 = not jamming
+  bool hasRcv = false;       // field 8, only sent when laser jammers are connected
+  int rcv = 0;               // 0 = armed, -1 = receive only (disarmed until re-armed), >0 = seconds left (assumed)
 };
 
 struct AlertSnapshot {
@@ -175,13 +185,12 @@ inline bool parseAlerts(const std::string& raw, AlertSnapshot& out) {
     if (!toInt(f[4], rawSig)) { ok = false; continue; }
     a.strength = st;
 
-    if (f.size() < 7 || f[6].empty()) {
-      a.dir = 'N';                                  // no direction reported: show no arrow
-    } else {
-      if (f[6].size() != 1 || (f[6][0] != 'F' && f[6][0] != 'S' && f[6][0] != 'R')) { ok = false; continue; }
-      a.dir = f[6][0];
-    }
+    // Direction F / S / R. Anything else means "no direction": a real R8W laser alert sends "0" here
+    // ("1,01,LASER,8,0,1,0,1"), so an unknown value must not make the whole alert unreadable.
+    if (f.size() >= 7 && f[6].size() == 1 && (f[6][0] == 'F' || f[6][0] == 'S' || f[6][0] == 'R')) a.dir = f[6][0];
+    else a.dir = 'N';                               // no direction reported: show no arrow
 
+    a.freqStr = f[5];
     // Field 5 meaning depends on band; never guess a frequency for other bands.
     if (isFreqBand(a.band)) {
       float fr;
@@ -193,9 +202,26 @@ inline bool parseAlerts(const std::string& raw, AlertSnapshot& out) {
 
     int m;
     if (f.size() > 7 && toInt(f[7], m)) { a.muted = (m >= 2 && m <= 6); a.muteVal = m; }
+    if (f[1].size() == 2 && isxdigit((unsigned char)f[1][0]) && isxdigit((unsigned char)f[1][1]))
+      a.alertId = (int)strtol(f[1].c_str(), nullptr, 16);
+    if (f.size() > 8 && toInt(f[8], m) && m >= -1 && m < 100000) { a.hasRcv = true; a.rcv = m; }
 
     out.alerts.push_back(a);
   }
+  // The R9W sends eight slots (two groups of four, apparently one per antenna), so one signal can appear two or three
+  // times. Same band within 3 MHz = one signal: keep the strongest copy, and its lock-out / mute state if any copy has it.
+  for (size_t i = 0; i < out.alerts.size(); i++)
+    for (size_t j = i + 1; j < out.alerts.size();) {
+      Alert& x = out.alerts[i]; const Alert& y = out.alerts[j];
+      bool same = x.band == y.band && (x.hasFreq && y.hasFreq ? fabsf(x.freqGhz - y.freqGhz) < 0.0031f
+                                                              : (!x.hasFreq && !y.hasFreq && x.laserId == y.laserId));
+      if (!same) { j++; continue; }
+      int mv = (x.muteVal == 3 || x.muteVal == 4) ? x.muteVal : (y.muteVal == 3 || y.muteVal == 4) ? y.muteVal
+               : (x.muteVal >= y.muteVal ? x.muteVal : y.muteVal);
+      if (y.strength > x.strength) { int keepMv = mv; x = y; x.muteVal = keepMv; } else x.muteVal = mv;
+      x.muted = x.muteVal >= 2 && x.muteVal <= 6;
+      out.alerts.erase(out.alerts.begin() + j);
+    }
   out.ok = ok;
   return ok;
 }

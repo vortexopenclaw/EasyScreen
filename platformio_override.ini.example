@@ -1,0 +1,32 @@
+; Local, machine-specific PlatformIO settings. Copy this file to platformio_override.ini (git ignores that name) and
+; fill in your own values. Everything here is optional; without the file the build uses PlatformIO's defaults.
+;
+; Find a board's USB serial number with:   pio device list      (the "SER=" value)
+
+[local]
+; USB serial number of the T4-S3 you upload to (placeholder value):
+t4s3_serial = AA:BB:CC:DD:EE:FF
+; Other boards on this computer whose serial port must never be opened (comma-separated, optional):
+protected_serials =
+
+[env:t4s3]
+custom_usb_serial = ${local.t4s3_serial}
+custom_protected_serials = ${local.protected_serials}
+monitor_port = hwgrep://SER=${local.t4s3_serial}
+
+[env:t4s3_demo]
+custom_usb_serial = ${local.t4s3_serial}
+custom_protected_serials = ${local.protected_serials}
+monitor_port = hwgrep://SER=${local.t4s3_serial}
+
+; Pin the detector by its Bluetooth address (optional; normally the display remembers the first detector it pairs
+; with). Either set it here, which replaces the env's build_flags, so repeat them:
+;
+; [env:t4s3]
+; build_flags = ${t4.build_flags}
+;     -DDEMO_MODE=0
+;     -DR8_ADDRESS=\"AA:BB:CC:DD:EE:FF\"
+;
+; or, without editing any file:   PLATFORMIO_BUILD_FLAGS='-DR8_ADDRESS=\"AA:BB:CC:DD:EE:FF\"' pio run -e t4s3
+;
+; The same port guard also reads environment variables: UNIDEN_USB_SERIAL and UNIDEN_PROTECTED_SERIALS.

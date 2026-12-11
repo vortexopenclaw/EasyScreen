@@ -46,7 +46,75 @@ static const char* resetName(esp_reset_reason_t r) {
   }
 }
 
+// ---- drive log (T4-S3 tester builds): every log line and raw packet also goes to the built-in flash ("spiffs"
+// partition, LittleFS), so a drive can be read back later. Lines are buffered in RAM and written every 5 s.
+// Two files of up to 1.4 MB each (drive.log, drive.old) = the newest ~2.8 MB.
+#ifndef DRIVE_LOG
+#define DRIVE_LOG 0
+#endif
+#if DRIVE_LOG
+}  // namespace dg
+#include <LittleFS.h>
+namespace dg {
+static const size_t DL_BUF = 8192, DL_MAX = 1400000;
+static char dlBuf[DL_BUF]; static size_t dlLen = 0; static uint32_t dlDropped = 0;
+static bool dlOn = false; static uint32_t dlSession = 0;
+static void dlAppend(char tag, const char* msg) {
+  char l[200];
+  int n = snprintf(l, sizeof l, "%lu.%01lu %c %s\n", (unsigned long)(millis() / 1000), (unsigned long)((millis() % 1000) / 100), tag, msg);
+  if (n <= 0) return; if (n >= (int)sizeof l) n = sizeof l - 1;
+  portENTER_CRITICAL(&mux);
+  if (dlLen + n <= DL_BUF) { memcpy(dlBuf + dlLen, l, n); dlLen += n; } else dlDropped++;
+  portEXIT_CRITICAL(&mux);
+}
+static void driveFlush(bool force = false) {
+  static uint32_t last = 0;
+  if (!dlOn) return;
+  if (!force && millis() - last < 5000 && dlLen < DL_BUF * 3 / 4) return;
+  last = millis();
+  static char out[DL_BUF]; size_t n; uint32_t drop;
+  portENTER_CRITICAL(&mux);
+  n = dlLen; memcpy(out, dlBuf, n); dlLen = 0; drop = dlDropped; dlDropped = 0;
+  portEXIT_CRITICAL(&mux);
+  if (!n && !drop) return;
+  File f = LittleFS.open("/drive.log", "a");
+  if (!f) return;
+  if (drop) f.printf("%lu ! %u lines dropped (buffer full)\n", (unsigned long)(millis() / 1000), (unsigned)drop);
+  f.write((const uint8_t*)out, n);
+  size_t sz = f.size(); f.close();
+  if (sz > DL_MAX) { LittleFS.remove("/drive.old"); LittleFS.rename("/drive.log", "/drive.old"); }
+}
+static void driveBegin() {
+  if (!LittleFS.begin(true, "/littlefs", 5, "spiffs")) { Serial.println("[drivelog] mount failed"); return; }
+  Preferences p; p.begin("dlog", false); dlSession = p.getUInt("n", 0) + 1; p.putUInt("n", dlSession); p.end();
+  dlOn = true;
+  File f = LittleFS.open("/drive.log", "a");
+  if (f) { f.printf("\n===== power-up session %u, build %s =====\n", (unsigned)dlSession, FW_BUILD); f.close(); }
+}
+static void driveDump() {   // print both files over USB (old first); paced so fewer bytes drop
+  driveFlush(true);
+  const char* names[2] = {"/drive.old", "/drive.log"};
+  for (const char* nm : names) {
+    File f = LittleFS.open(nm, "r"); if (!f) continue;
+    Serial.printf("@FILE %s %u\n", nm, (unsigned)f.size());
+    char b[256];
+    while (f.available()) {
+      size_t k = f.readBytes(b, sizeof b);
+      uint32_t t0 = millis();
+      while (Serial.availableForWrite() < (int)k && millis() - t0 < 200) delay(1);
+      Serial.write((const uint8_t*)b, k); delay(2);
+    }
+    f.close();
+  }
+  Serial.println("\n@END");
+}
+#else
+static inline void dlAppend(char, const char*) {}
+static inline void driveFlush(bool = false) {}
+#endif
+
 static void add(const char* msg) {
+  dlAppend('L', msg);
   portENTER_CRITICAL(&mux);
   LogLine& L = rLog[rCount % LOG_N];
   L.ms = millis(); L.boot = rBoot;
@@ -79,6 +147,11 @@ static bool line(int i, char* out, size_t n, bool withTime = true) {
 }
 
 static void raw(char tag, const std::string& s) {
+#if DRIVE_LOG
+  { static std::string lastA, lastT; static uint32_t tA = 0, tT = 0;   // skip repeats (alerts repeat several times a second)
+    std::string& last = tag == 'A' ? lastA : lastT; uint32_t& t = tag == 'A' ? tA : tT;
+    if (s != last || millis() - t > 10000) { last = s; t = millis(); dlAppend(tag, s.c_str()); } }
+#endif
   portENTER_CRITICAL(&mux);
   Raw& r = raws[rawHead]; r.ms = millis(); r.tag = tag; strlcpy(r.s, s.c_str(), sizeof r.s);
   for (char* p = r.s; *p; p++) if (*p < 32 || *p > 126) *p = '?';
@@ -210,6 +283,9 @@ static void begin() {
   const bool fresh = (rMagic != 0xD1A60001u);
   if (fresh) { rMagic = 0xD1A60001u; rBoot = 0; rCount = 0; memset(rLog, 0, sizeof rLog); }
   rBoot++;
+#if DRIVE_LOG
+  driveBegin();
+#endif
   log("=== boot #%u: reset=%s build %s", rBoot, resetName(esp_reset_reason()), FW_BUILD);
   if (fresh) log("(log was empty: power was removed)");
 }

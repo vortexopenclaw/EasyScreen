@@ -5,3 +5,10 @@ __pycache__/
 # firmware images are ignored everywhere except dist/
 *.bin
 !dist/*.bin
+# local, machine-specific settings and captures: never commit
+platformio_override.ini
+tools/captures/
+captures/
+*.log
+*.pcap
+*.pcapng

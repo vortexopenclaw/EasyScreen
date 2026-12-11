@@ -30,3 +30,10 @@ Source: LilyGO wiki (wiki.lilygo.cc/products/t4-series/t4-s3/quick-start.html) a
 - ESP32-S3 toolchain installed; LilyGo AMOLED library vendored (lib_t4s3); builds `t4s3` and `t4s3_demo` compile on arduino-esp32 2.0.17
 - Display layer, touch layer, brightness, flips implemented; scaler unit-tested on the PC; tool flashes both boards
 - Untested on hardware: panel start-up on core 2.0.17 (LilyGO test with 3.x), colours, touch orientation, speed of the scaled refresh
+
+## Status (native LVGL UI, December 2026)
+- Runs on the real board: boots, links to the R8W within ~5 s, relay advertises `R8W@Display`, R/Tach connects through it.
+- UI is native LVGL 8.4 at 600x450 / 450x600 (see docs/TECHNICAL.md). Screenshots via `tools/shot.py`.
+- Panel rotations: library rotation 0 / 2 are landscape, 1 / 3 portrait. Which physical way up each one is has to be
+  confirmed on the board.
+- Touch has only been exercised by the owner; `!touchlog 1` logs every point for checking the mapping.

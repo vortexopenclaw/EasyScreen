@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jimmy's Simple Uniden Screen 1.01 Edition</title>
+<title>Jimmy's Simple Uniden Screen 1.1 Preview</title>
 <link rel="icon" href="data:image/svg+xml;base64,__LOGO_B64__">
 <style>
 :root{--bg:#0e1116;--card:#171c24;--line:#2a3340;--tx:#e6e9ee;--mu:#8b95a5;--am:#ffb000;--ok:#38d27a;--bad:#ff5d5d;--bl:#3b82f6}
@@ -25,7 +25,7 @@ textarea{width:100%;height:260px;background:#0a0d12;color:#cfd6e0;border:1px sol
 .off{opacity:.45;pointer-events:none}
 label.radio{display:flex;gap:6px;align-items:center;margin:4px 0}
 </style></head><body><div class="wrap">
-<div class="head"><div class="logo">__LOGO_SVG__</div><div><h1>Jimmy's Simple Uniden Screen 1.01 Edition</h1><p class="sub">Flash the firmware, change every setting and read the diagnostics over the USB cable. Use Chrome or Edge.</p></div></div>
+<div class="head"><div class="logo">__LOGO_SVG__</div><div><h1>Jimmy's Simple Uniden Screen 1.1 Preview</h1><p class="sub">Flash the firmware, change every setting and read the diagnostics over the USB cable. Use Chrome or Edge.</p></div></div>
 
 <div class="card"><h2>1 · Connect</h2>
  <div class="row"><button id="bConn" class="pri">Connect to display (USB)</button><button id="bDisc" disabled>Disconnect</button>
@@ -38,7 +38,7 @@ label.radio{display:flex;gap:6px;align-items:center;margin:4px 0}
  <div class="row"><b style="width:120px">Board</b>
   <label class="radio"><input type="radio" name="bd" value="cyd" checked> CYD 2.8" (ESP32-2432S028R)</label>
   <label class="radio"><input type="radio" name="bd" value="t4s3"> LilyGO T4-S3 (2.41" AMOLED)</label></div>
- <label class="radio"><input type="radio" name="fw" value="real" checked> Real build (talks to the R8W) — built __REAL_TIME__</label>
+ <label class="radio"><input type="radio" name="fw" value="real" checked> Real build (talks to your Uniden detector) — built __REAL_TIME__</label>
  <label class="radio"><input type="radio" name="fw" value="demo"> Demo build (fake alerts, no detector needed) — built __DEMO_TIME__</label>
  <label class="radio"><input type="radio" name="fw" value="file"> A .bin file I choose: <input type="file" id="fFile" accept=".bin"></label>
  <div class="row"><button id="bFlash" class="pri">Flash to display</button><span class="mu" id="flashMsg">Writes the whole image at address 0x0. Saved settings may reset. Needs an internet connection the first time (downloads the flashing library).</span></div>
