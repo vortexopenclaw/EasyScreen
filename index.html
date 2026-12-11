@@ -16,7 +16,7 @@ img{max-width:100%;border-radius:10px;border:1px solid #333} ol li{margin:.3em 0
 .note{background:#1a1a1a;border-left:4px solid #e0301e;padding:10px 14px;border-radius:6px;color:#ccc}
 </style></head><body><main>
 <h1>Jimmy's Simple Uniden Screen</h1>
-<p class="sub">A second screen for Uniden R4W, R8, R8W and R9W radar detectors. Install it from this page with Chrome or Edge on a computer.</p>
+<p class="sub">A second screen for Uniden R4, R4W, R8, R8W, R9 and R9W radar detectors, with early Radenso DS1 support on the T4-S3. Install it from this page with Chrome or Edge on a computer.</p>
 <img src="images/contact-sheet.png" alt="LilyGO T4-S3 screens: idle, laser, K band with lock out, Ka with a second signal, locked-out X band, speed camera">
 
 <h2>Install</h2>
@@ -38,8 +38,10 @@ img{max-width:100%;border-radius:10px;border:1px solid #333} ol li{margin:.3em 0
  <div class="card demo"><h3>CYD demo</h3><esp-web-install-button manifest="manifests/cyd_demo.json"><button slot="activate">Install CYD demo</button></esp-web-install-button></div>
 </div>
 
+<h2>Updating an earlier 1.1 Preview</h2>
+<p class="note">This update gives the T4-S3 a new Bluetooth address, so pair once more: detector in BT pairing mode, then remove the old "@Display" entry from your phone's Bluetooth settings and pair the phone again (Menu &gt; Pair phone).</p>
 <h2>Using it with a phone</h2>
-<p class="note">Connect the phone app (R/Tach) to the <b>display</b>, the entry ending in <b>@Display</b>, never straight to the detector. The detector only accepts one Bluetooth connection at a time. The order is detector, then display, then phone.</p>
+<p class="note">Connect the phone app (R/Tach, or Radenso Nexus for a DS1) to the <b>display</b>, the entry ending in <b>@Display</b>, never straight to the detector. The detector only accepts one Bluetooth connection at a time. The order is detector, then display, then phone.</p>
 
 <h2>More</h2>
 <ul><li><a href="https://github.com/JimmyhaffaWI/Jimmy-s-Simple-Uniden-Screen/pull/1">What's new in the 1.1 Preview, what's tested and known issues</a></li>
